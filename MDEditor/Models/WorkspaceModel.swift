@@ -28,6 +28,9 @@ final class WorkspaceModel {
     /// Last URL asked to be revealed (the sidebar scrolls to it).
     private(set) var lastRevealedURL: URL?
 
+    /// Called when a folder is expanded (remote workspaces fetch it then).
+    @ObservationIgnored var onExpand: ((URL) -> Void)?
+
     /// Directory watcher; nil in tests that drive rescans manually.
     private let watcher: FileSystemWatcher?
 
@@ -75,6 +78,7 @@ final class WorkspaceModel {
             expandedURLs.insert(node.url)
             ensureLoaded(node)
             watcher?.watch(directory: node.url)
+            onExpand?(node.url)
         } else {
             expandedURLs.remove(node.url)
         }

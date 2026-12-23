@@ -76,6 +76,9 @@ struct MDEditorApp: App {
                 openRecentMenu
                 Button("Open Folder…") { registry.mainAppState?.requestOpenFolder() }
                     .disabled(registry.mainAppState == nil)
+                Button("Connect to SSH Folder…") { registry.mainAppState?.requestConnectToRemoteFolder() }
+                    .keyboardShortcut("o", modifiers: [.command, .control])
+                    .disabled(registry.mainAppState == nil)
                 Divider()
                 Button("Close Document") { registry.mainAppState?.closeDocument() }
                     .keyboardShortcut("w")

@@ -155,6 +155,19 @@ enum FormatCommands {
 
     // MARK: - Lists
 
+    /// Flips the checkbox of the task item whose first paragraph contains
+    /// `location`. Returns false (and changes nothing) for non-task text.
+    @discardableResult
+    static func toggleCheckbox(at location: Int, storage: NSTextStorage) -> Bool {
+        guard location < storage.length,
+              let checked = storage.attribute(MDAttr.checkbox, at: location, effectiveRange: nil) as? Bool
+        else { return false }
+        let paragraph = storage.mdParagraphRange(for: NSRange(location: location, length: 0))
+        storage.addAttribute(MDAttr.checkbox, value: !checked, range: paragraph)
+        StyleEngine.style(storage, range: paragraph)
+        return true
+    }
+
     /// Wraps the selected paragraphs in a bullet/ordered list, or unwraps
     /// them when every paragraph is already an item of that list type. A list
     /// of the other type is converted in place.

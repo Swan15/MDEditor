@@ -36,6 +36,7 @@ private struct WelcomeSidebarView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open Folder…") { appState.requestOpenFolder() }
             Button("Open File…") { appState.requestOpenDocument() }
+            Button("Connect to SSH Folder…") { appState.requestConnectToRemoteFolder() }
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -50,6 +51,9 @@ private struct WorkspaceSidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let remote = appState.remoteSync {
+                RemoteStatusLine(sync: remote)
+            }
             Divider()
             ScrollViewReader { proxy in
                 List {
@@ -79,13 +83,26 @@ private struct WorkspaceSidebarView: View {
     /// Root name + the close-workspace affordance (back to single-file mode).
     private var header: some View {
         HStack(spacing: 6) {
-            Image(systemName: "folder.fill")
+            Image(systemName: appState.remoteSync == nil ? "folder.fill" : "server.rack")
                 .foregroundStyle(Color.accentColor)
-            Text(appState.workspaceRoot?.lastPathComponent ?? "")
+            Text(appState.remoteSync?.location.displayName ?? appState.workspaceRoot?.lastPathComponent ?? "")
                 .font(.headline)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(appState.remoteSync.map { "\($0.location.host):\($0.resolvedRemotePath ?? $0.location.path)" } ?? appState.workspaceRoot?.path ?? "")
             Spacer()
+            if let remote = appState.remoteSync {
+                Button {
+                    appState.refreshRemoteWorkspace()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .disabled(remote.status == .syncing)
+                .help("Sync Now")
+            }
             Button {
                 appState.closeWorkspace()
             } label: {
@@ -117,6 +134,12 @@ private struct SidebarNodeRow: View {
             DisclosureGroup(isExpanded: expansion) {
                 ForEach(node.children ?? []) { child in
                     SidebarNodeRow(node: child)
+                }
+                // Remote folders load on expand: say so instead of
+                // looking like the click did nothing.
+                if let remote = appState.remoteSync, node.children?.isEmpty ?? true {
+                    Text(remote.isLoading(node.url) ? "Loading…" : "No Markdown files")
+                        .foregroundStyle(.secondary)
                 }
             } label: {
                 // VSCode: a tap anywhere on a folder row toggles it — the
@@ -176,7 +199,12 @@ private struct SidebarNodeRow: View {
         Button("New Folder") { appState.sidebarNewFolder(in: targetFolder) }
         Divider()
         Button("Rename…") { appState.sidebarRename(node) }
-        Button("Move to Trash") { appState.sidebarDelete(node) }
+        if appState.remoteSync?.contains(node.url) == true {
+            Button("Delete from Server…") { appState.sidebarDelete(node) }
+                .disabled(node.isFolder)
+        } else {
+            Button("Move to Trash") { appState.sidebarDelete(node) }
+        }
         Divider()
         Button("Reveal in Finder") { appState.sidebarReveal(node) }
     }
@@ -184,5 +212,54 @@ private struct SidebarNodeRow: View {
     /// Folder ops on a file row target the file's containing folder.
     private var targetFolder: URL {
         node.isFolder ? node.url : node.url.deletingLastPathComponent()
+    }
+}
+
+/// Sync state under a remote workspace's header: syncing / last synced /
+/// error, plus pending uploads and the truncation notice.
+private struct RemoteStatusLine: View {
+    let sync: RemoteWorkspaceSync
+
+    var body: some View {
+        HStack(spacing: 6) {
+            switch sync.status {
+            case .syncing:
+                ProgressView().controlSize(.mini)
+                Text("Syncing…")
+            case .failed(let message):
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text(message)
+                    .lineLimit(2)
+                    .help(message)
+            case .idle:
+                if let lastSynced = sync.lastSynced {
+                    Image(systemName: "checkmark.circle")
+                    Text("Synced \(lastSynced.formatted(date: .omitted, time: .shortened))")
+                } else {
+                    Text("Not synced yet")
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+        if sync.pendingUploadCount > 0 || sync.isTruncated {
+            VStack(alignment: .leading, spacing: 2) {
+                if sync.pendingUploadCount > 0 {
+                    Text("\(sync.pendingUploadCount) file(s) waiting to upload")
+                }
+                if sync.isTruncated {
+                    Text("Large folder: only its first \(RemoteScripts.maxFiles) files are shown")
+                }
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
+        }
     }
 }

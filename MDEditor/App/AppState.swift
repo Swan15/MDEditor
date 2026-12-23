@@ -11,6 +11,10 @@ final class AppState {
     /// watcher and persisted session stay in sync.
     var workspaceRoot: URL?
 
+    /// Set while the workspace is a mirrored SSH folder (`workspaceRoot`
+    /// is then the local mirror). See `RemoteWorkspaceSync`.
+    var remoteSync: RemoteWorkspaceSync?
+
     /// The document currently loaded in the editor. The model always exists
     /// (the editor, autosave and status bar bind to it once); whether the
     /// window HAS a document is `hasDocument` — with none open, the welcome

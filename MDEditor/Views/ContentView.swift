@@ -19,7 +19,7 @@ struct ContentView: View {
             }
         }
         .navigationTitle(windowTitle)
-        .navigationSubtitle(appState.workspaceRoot?.lastPathComponent ?? "")
+        .navigationSubtitle(appState.remoteSync?.location.displayName ?? appState.workspaceRoot?.lastPathComponent ?? "")
         .toolbar { toolbarContent }
         .onChange(of: appState.document.fileURL, initial: true) { _, newURL in
             // Reveal files opened via ⌘O / recents / Save As in the sidebar.

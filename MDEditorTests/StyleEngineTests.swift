@@ -121,8 +121,9 @@ final class StyleEngineTests: XCTestCase {
     func testListIndentLeavesRoomForMarker() {
         let storage = styledStorage("- item")
         let style = storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-        XCTAssertGreaterThan(style?.headIndent ?? 0, 0)
-        XCTAssertLessThan(style?.firstLineHeadIndent ?? 0, style?.headIndent ?? 0)
+        // Text (all lines) at the indent; the marker is drawn in the gutter.
+        XCTAssertEqual(style?.headIndent, StyleEngine.listIndent)
+        XCTAssertEqual(style?.firstLineHeadIndent, style?.headIndent)
         XCTAssertEqual(style?.textLists.count, 1, "list semantics must be preserved")
     }
 

@@ -60,8 +60,9 @@ enum StyleEngine {
     /// Indent per block-quote depth.
     static let quoteIndent: CGFloat = 16
 
-    /// Indent per list nesting level; the marker hangs one step to the left.
-    static let listIndent: CGFloat = 24
+    /// Indent per list nesting level. Every line of an item sits at the
+    /// indent; `ListMarkerLayoutManager` draws the marker in the gutter.
+    static let listIndent: CGFloat = 28
 
     // MARK: - Colors
 
@@ -136,9 +137,11 @@ enum StyleEngine {
         // Paragraph-level color and background.
         let textColor: NSColor = isRawBlock ? .tertiaryLabelColor
             : quoteDepth > 0 ? .secondaryLabelColor
+            : attributes[MDAttr.checkbox] as? Bool == true ? .secondaryLabelColor // done task
             : .labelColor
         storage.addAttribute(.foregroundColor, value: textColor, range: paragraph)
-        if isMonospaceBlock {
+        // Rendered HTML (HTMLBlocks) is a raw block too, but reads as content.
+        if isMonospaceBlock, !(attributes[.attachment] is HTMLBlockAttachment) {
             storage.addAttribute(.backgroundColor, value: codeBackground, range: paragraph)
         }
         if headingLevel != nil {
@@ -160,7 +163,7 @@ enum StyleEngine {
         let quoteOffset = quoteIndent * CGFloat(quoteDepth)
         if !lists.isEmpty {
             style.headIndent = quoteOffset + listIndent * CGFloat(lists.count)
-            style.firstLineHeadIndent = quoteOffset + listIndent * CGFloat(lists.count - 1)
+            style.firstLineHeadIndent = style.headIndent
         } else {
             style.headIndent = quoteOffset
             style.firstLineHeadIndent = quoteOffset
