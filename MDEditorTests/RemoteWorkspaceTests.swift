@@ -170,9 +170,11 @@ final class RemoteWorkspaceTests: XCTestCase {
         XCTAssertEqual(read(nested), "nested\n")
         await sync.sync()
         XCTAssertFalse(FileManager.default.fileExists(atPath: sync.mirrorRoot.appendingPathComponent("notes.txt").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: sync.mirrorRoot.appendingPathComponent(".hidden").path))
+        // Dotfolders are mirrored (the UI hides them), unopened like any other.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sync.mirrorRoot.appendingPathComponent(".hidden").path))
+        XCTAssertNil(read(sync.mirrorRoot.appendingPathComponent(".hidden/secret.md")))
         XCTAssertFalse(FileManager.default.fileExists(atPath: sync.mirrorRoot.appendingPathComponent("node_modules").path))
-        XCTAssertEqual(changedURLs.map(\.lastPathComponent).sorted(), ["docs", "hello.md", "it's here.md"])
+        XCTAssertEqual(changedURLs.map(\.lastPathComponent).sorted(), [".hidden", "docs", "hello.md", "it's here.md"])
 
         // Unchanged server: nothing changes locally.
         changedURLs = []
@@ -250,6 +252,19 @@ final class RemoteWorkspaceTests: XCTestCase {
         workspace.setExpanded(workspace.nodes[2], true)
         await waitUntil { workspace.nodes[2].children?.isEmpty == false }
         XCTAssertEqual(workspace.nodes[2].children?.map(\.name), ["linked.md"])
+
+        // Hidden folders show and load once asked for, and hiding them
+        // again doesn't touch the files.
+        workspace.showsHiddenFiles = true
+        let store = try XCTUnwrap(workspace.nodes.first { $0.name == ".store" })
+        workspace.setExpanded(store, true)
+        await waitUntil { store.children?.isEmpty == false }
+        XCTAssertEqual(store.children?.map(\.name), ["linked.md"])
+        workspace.showsHiddenFiles = false
+        XCTAssertEqual(workspace.nodes.map(\.name), ["a", "empty", "link"])
+        XCTAssertFalse(workspace.expandedURLs.contains(store.url))
+        await sync.sync()
+        XCTAssertEqual(read(sync.mirrorRoot.appendingPathComponent(".store/linked.md")), "linked\n")
 
         // A new local folder survives; a folder deleted remotely goes away,
         // unless it holds an edit that hasn't been uploaded.

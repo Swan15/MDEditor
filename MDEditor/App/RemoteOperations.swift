@@ -18,32 +18,16 @@ extension AppState {
         userDefaults.set(Array(list.prefix(Self.maxRecents)), forKey: Self.recentsKey)
     }
 
-    /// Asks for `host:folder` (suggesting recents and `~/.ssh/config`
-    /// aliases) and connects.
+    /// Shows the connect sheet (`RemoteConnectView`), where the user browses
+    /// a server's folders and picks one.
     @MainActor func requestConnectToRemoteFolder() {
-        let alert = NSAlert()
-        alert.messageText = "Connect to SSH Folder"
-        alert.informativeText = "Enter a host from your SSH config (or user@host) and a folder, e.g. myserver:~/notes. Markdown files are mirrored locally and saves upload back to the server."
-        alert.addButton(withTitle: "Connect")
-        alert.addButton(withTitle: "Cancel")
-        let field = NSComboBox(frame: NSRect(x: 0, y: 0, width: 320, height: 26))
-        let recents = recentRemoteLocations.map(\.displayName)
-        let configured = SSHTransport.configuredHosts().map { "\($0):~" }.filter { !recents.contains($0) }
-        field.addItems(withObjectValues: recents + configured)
-        field.completes = true
-        field.numberOfVisibleItems = 12
-        field.placeholderString = "host:~/folder"
-        field.stringValue = recents.first ?? ""
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard let location = RemoteLocation(parsing: field.stringValue) else {
-            let invalid = NSAlert()
-            invalid.messageText = "“\(field.stringValue)” isn’t a valid SSH location."
-            invalid.informativeText = "Use host:folder, for example myserver:~/notes."
-            invalid.runModal()
-            return
-        }
+        guard remoteBrowser == nil else { return }
+        remoteBrowser = RemoteFolderBrowser(recents: recentRemoteLocations, hosts: SSHTransport.configuredHosts(), settings: settings)
+    }
+
+    /// The sheet's Open button.
+    @MainActor func connectFromBrowser(to location: RemoteLocation) {
+        remoteBrowser = nil
         Task { await connect(to: location) }
     }
 

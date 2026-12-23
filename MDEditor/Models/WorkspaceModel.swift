@@ -28,6 +28,15 @@ final class WorkspaceModel {
     /// Last URL asked to be revealed (the sidebar scrolls to it).
     private(set) var lastRevealedURL: URL?
 
+    /// Shows dotfiles and dotfolders; changing it refreshes every loaded folder.
+    var showsHiddenFiles = false {
+        didSet {
+            guard showsHiddenFiles != oldValue, let root else { return }
+            let loaded = nodesByURL.values.filter { $0.children != nil }.map(\.url)
+            handleChanged(directories: Set(loaded + [root]))
+        }
+    }
+
     /// Called when a folder is expanded (remote workspaces fetch it then).
     @ObservationIgnored var onExpand: ((URL) -> Void)?
 
@@ -53,7 +62,7 @@ final class WorkspaceModel {
         lastRevealedURL = nil
         nodesByURL = [:]
         nodes = []
-        let topLevel = FileTreeModel.scanChildren(of: root)
+        let topLevel = FileTreeModel.scanChildren(of: root, includeHidden: showsHiddenFiles)
         register(topLevel)
         nodes = topLevel
         watcher?.watch(directory: root)
@@ -87,7 +96,7 @@ final class WorkspaceModel {
     /// Loads a folder's children if it was never expanded.
     func ensureLoaded(_ node: FileTreeNode) {
         guard node.isFolder, node.children == nil else { return }
-        let children = FileTreeModel.scanChildren(of: node.url)
+        let children = FileTreeModel.scanChildren(of: node.url, includeHidden: showsHiddenFiles)
         register(children)
         node.children = children
         revision += 1
@@ -97,7 +106,7 @@ final class WorkspaceModel {
     /// drop out, surviving entries keep their node objects.
     func rescan(directory: URL) {
         let directory = directory.standardizedFileURL
-        let fresh = FileTreeModel.scanChildren(of: directory)
+        let fresh = FileTreeModel.scanChildren(of: directory, includeHidden: showsHiddenFiles)
         isRescanning = true
         defer { isRescanning = false }
         if directory == root {

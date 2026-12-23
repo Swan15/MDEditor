@@ -21,11 +21,26 @@ struct ContentView: View {
         .navigationTitle(windowTitle)
         .navigationSubtitle(appState.remoteSync?.location.displayName ?? appState.workspaceRoot?.lastPathComponent ?? "")
         .toolbar { toolbarContent }
+        .sheet(isPresented: Binding(
+            get: { appState.remoteBrowser != nil },
+            set: { if !$0 { appState.remoteBrowser = nil } }
+        )) {
+            if let browser = appState.remoteBrowser {
+                RemoteConnectView(
+                    browser: browser,
+                    onOpen: { appState.connectFromBrowser(to: $0) },
+                    onCancel: { appState.remoteBrowser = nil }
+                )
+            }
+        }
         .onChange(of: appState.document.fileURL, initial: true) { _, newURL in
             // Reveal files opened via ⌘O / recents / Save As in the sidebar.
             if let newURL {
                 appState.workspace.reveal(newURL)
             }
+        }
+        .onChange(of: appState.settings.showHiddenFiles) { _, shows in
+            appState.workspace.showsHiddenFiles = shows
         }
         .onChange(of: appState.hasDocument) { _, _ in
             // The editor just (un)mounted without a focus change: re-assert

@@ -189,8 +189,9 @@ enum RemoteScripts {
         "if stat -c %s . >/dev/null 2>&1; then S='stat -c %s:%Y:%n'; else S='stat -f %z:%m:%N'; fi"
 
     /// Lists ONE level of every folder named on stdin (`.` or `./a/b`, one
-    /// per line): subfolders and Markdown files, without hidden entries and
-    /// dependency folders. Never recursive — a home folder can hold tens of
+    /// per line): subfolders and Markdown files, without `.git` and
+    /// dependency folders. Hidden entries are always listed and filtered in
+    /// the UI: were they left out, a sync would delete their local copies. Never recursive — a home folder can hold tens of
     /// thousands of files. Folders that are gone or unreadable get no
     /// `LIST` line. Symlinked folders count as folders (`-H` enters them).
     static func manifest(path: String) -> String {
@@ -201,9 +202,9 @@ enum RemoteScripts {
         while IFS= read -r d; do
         [ -d "$d" ] && [ -r "$d" ] && [ -x "$d" ] || continue
         printf 'LIST\\t%s\\n' "$d"
-        find -H "$d" -mindepth 1 -maxdepth 1 ! -name '.*' ! -name node_modules ! -name __pycache__ ! -name site-packages \
+        find -H "$d" -mindepth 1 -maxdepth 1 ! -name .git ! -name node_modules ! -name __pycache__ ! -name site-packages \
         \\( -type d -o -type l \\) -exec sh -c 'for p do [ -d "$p" ] && printf "DIR\\t%s\\n" "$p"; done' sh {} + </dev/null 2>/dev/null
-        find -H "$d" -mindepth 1 -maxdepth 1 ! -name '.*' -type f \\( -iname '*.md' -o -iname '*.markdown' \\) \
+        find -H "$d" -mindepth 1 -maxdepth 1 ! -name '.mdeditor-upload-*' -type f \\( -iname '*.md' -o -iname '*.markdown' \\) \
         -size -\(maxFileKiB)k -exec $S {} + </dev/null 2>/dev/null | head -n \(maxFiles + 1)
         done
         exit 0

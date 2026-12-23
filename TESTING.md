@@ -214,14 +214,17 @@ Run through this before shipping a build. Check items off in order; note anythin
 
 ## SSH folders
 
-- [ ] File ▸ Connect to SSH Folder… (⌃⌘O) suggests recent locations and `~/.ssh/config` hosts as `host:~`. Entering `myserver:~/some/folder` mirrors it: the sidebar header shows `myserver:~/some/folder` with a server icon, "Syncing…" then "Synced <time>", and only Markdown files (no dotfolders or `node_modules`).
-- [ ] An invalid entry (e.g. `-oFoo:~`) is rejected with a message; an unknown host shows an alert.
+- [ ] File ▸ Connect to SSH Folder… (⌃⌘O) opens a sheet listing the folders of the last location. Double-click enters a folder, the up arrow (⌘↑) leaves it, "Servers" lists `~/.ssh/config` hosts and recents. "Open “name”" opens the highlighted folder, or the one shown when nothing is highlighted.
+- [ ] "Show hidden files" in the sheet and View ▸ Show Hidden Files (⌥⌘.) are the same setting: dotfiles and dotfolders appear in the sheet and in every window's sidebar (local folders too) without reconnecting, and disappear again. `.git` never shows. The choice survives a relaunch.
+- [ ] In the sheet, typing a location and pressing Return goes there without opening it; an unknown host or missing folder shows the error in the list and Open is disabled.
+- [ ] Opening `myserver:~/some/folder` mirrors it: the sidebar header shows `myserver:~/some/folder` with a server icon, "Syncing…" then "Synced <time>", and only Markdown files (no `node_modules`; dotfolders only with Show Hidden Files).
+- [ ] An invalid entry (e.g. `-oFoo:~`) is rejected with a message in the sheet.
 - [ ] Open a file, edit, save (⌘S or autosave): the change is on the server (`ssh host cat …`). Saving while offline shows "waiting to upload"; it uploads on the next sync once back online.
 - [ ] Edit a file on the server: within a minute (or immediately via ↻) the sidebar and the open document update — unless the open document has unsaved edits, which are never overwritten.
 - [ ] Sidebar New File creates it on the server; Rename… renames on the server; "Delete from Server…" asks, then deletes the file permanently (disabled for folders).
 - [ ] Quit and relaunch: the window comes back connected to the same SSH folder and re-syncs.
 - [ ] Every folder on the server shows in the sidebar, even in a huge tree (`myserver:~`). Expanding one shows "Loading…", then its contents (or "No Markdown files").
-- [ ] Pasting an absolute path (`myserver:/home/…`, also after the suggested `~`) opens that folder; a path to a `.md` file opens its folder and the file. A path that doesn't exist shows an alert and leaves the current folder open.
+- [ ] Pasting an absolute path (`myserver:/home/…`, also after a leading `~`) shows that folder; a path to a `.md` file shows its folder with the file highlighted, and Open opens both.
 
 ## HTML in Markdown
 

@@ -56,6 +56,7 @@ final class AppSettings {
     private static let fontChoiceKey = "settings.editorFontChoice"
     private static let limitEditorWidthKey = "settings.limitEditorWidth"
     private static let editorMaxWidthKey = "settings.editorMaxWidth"
+    private static let showHiddenFilesKey = "settings.showHiddenFiles"
     private static let lastUpdateCheckKey = "settings.lastUpdateCheck"
     private static let skippedUpdateVersionKey = "settings.skippedUpdateVersion"
 
@@ -128,6 +129,12 @@ final class AppSettings {
         }
     }
 
+    /// Shows dotfiles and dotfolders in the sidebar and the SSH connect
+    /// sheet (View ▸ Show Hidden Files). Default OFF.
+    var showHiddenFiles: Bool {
+        didSet { defaults.set(showHiddenFiles, forKey: Self.showHiddenFilesKey) }
+    }
+
     /// Last time an update check was attempted (automatic checks throttle
     /// to at most one attempt per 20 h against this).
     var lastUpdateCheck: Date? {
@@ -154,6 +161,7 @@ final class AppSettings {
         self.limitEditorWidth = defaults.object(forKey: Self.limitEditorWidthKey) as? Bool ?? true
         let maxWidth = defaults.object(forKey: Self.editorMaxWidthKey) as? Double ?? Double(Self.defaultEditorMaxWidth)
         self.editorMaxWidth = min(max(CGFloat(maxWidth), Self.editorMaxWidthRange.lowerBound), Self.editorMaxWidthRange.upperBound)
+        self.showHiddenFiles = defaults.object(forKey: Self.showHiddenFilesKey) as? Bool ?? false
         self.lastUpdateCheck = defaults.object(forKey: Self.lastUpdateCheckKey) as? Date
         self.skippedUpdateVersion = defaults.string(forKey: Self.skippedUpdateVersionKey)
     }
