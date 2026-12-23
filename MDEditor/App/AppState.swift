@@ -11,6 +11,13 @@ final class AppState {
     /// watcher and persisted session stay in sync.
     var workspaceRoot: URL?
 
+    /// Set while the workspace is a mirrored SSH folder (`workspaceRoot`
+    /// is then the local mirror). See `RemoteWorkspaceSync`.
+    var remoteSync: RemoteWorkspaceSync?
+
+    /// Non-nil while the "Connect to SSH Folder" sheet is up.
+    var remoteBrowser: RemoteFolderBrowser?
+
     /// The document currently loaded in the editor. The model always exists
     /// (the editor, autosave and status bar bind to it once); whether the
     /// window HAS a document is `hasDocument` — with none open, the welcome
@@ -71,6 +78,7 @@ final class AppState {
         self.pendingRestore = restore
         self.hotExitStore = hotExitStore
         self.workspace = WorkspaceModel()
+        workspace.showsHiddenFiles = self.settings.showHiddenFiles
         self.autosaveController = AutosaveController()
         // The style engine derives its fonts from the preferences; the
         // editor coordinator observes them for live restyle on change.

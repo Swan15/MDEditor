@@ -15,15 +15,19 @@ struct WindowSession: Codable, Hashable {
     /// (a UUID into `HotExitStore`). Mutually exclusive with `fileURL` —
     /// a window's document is either file-backed or untitled.
     var untitledBackupID: UUID?
+    /// A mirrored SSH folder used as the workspace (replaces
+    /// `workspaceRoot`; the mirror re-syncs on restore).
+    var remote: RemoteLocation?
 
     /// True when there's anything to restore (an empty value marks a plain
     /// new window).
-    var hasContent: Bool { fileURL != nil || workspaceRoot != nil || untitledBackupID != nil }
+    var hasContent: Bool { fileURL != nil || workspaceRoot != nil || untitledBackupID != nil || remote != nil }
 
-    init(fileURL: URL? = nil, workspaceRoot: URL? = nil, untitledBackupID: UUID? = nil) {
+    init(fileURL: URL? = nil, workspaceRoot: URL? = nil, untitledBackupID: UUID? = nil, remote: RemoteLocation? = nil) {
         self.fileURL = fileURL
         self.workspaceRoot = workspaceRoot
         self.untitledBackupID = untitledBackupID
+        self.remote = remote
     }
 }
 
@@ -48,6 +52,7 @@ enum SessionRestore {
         var file: Data?
         var workspace: Data?
         var untitledBackupID: UUID?
+        var remote: RemoteLocation?
     }
 
     /// Writes the session for all open windows, most-recently-main first;
@@ -57,7 +62,8 @@ enum SessionRestore {
             StoredWindow(
                 file: $0.fileURL.flatMap(bookmarkData(for:)),
                 workspace: $0.workspaceRoot.flatMap(bookmarkData(for:)),
-                untitledBackupID: $0.untitledBackupID
+                untitledBackupID: $0.untitledBackupID,
+                remote: $0.remote
             )
         }
         defaults.set(try? JSONEncoder().encode(stored), forKey: windowsKey)
@@ -73,7 +79,8 @@ enum SessionRestore {
                 let entry = WindowSession(
                     fileURL: window.file.flatMap(resolve(_:)),
                     workspaceRoot: window.workspace.flatMap(resolve(_:)),
-                    untitledBackupID: window.untitledBackupID
+                    untitledBackupID: window.untitledBackupID,
+                    remote: window.remote
                 )
                 return entry.hasContent ? entry : nil
             }

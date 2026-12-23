@@ -14,7 +14,7 @@ Run through this before shipping a build. Check items off in order; note anythin
 - [ ] Selecting whole lines (triple-click, or ⌘A over fully styled text) and pressing ⌘B/⌘I/⇧⌘X removes the formatting — the unstyled paragraph newline never blocks toggling off.
 - [ ] With a collapsed selection (no selection), ⌘B/⌘I flip the trait for the next typed text.
 - [ ] Heading menu / ⇧⌘1…⇧⌘6 applies heading sizes; ⇧⌘0 returns to body. Headings look bold but don't save as `**…**`.
-- [ ] ⇧⌘7 ordered list, ⇧⌘8 bullet list: markers render, toggle again unwraps.
+- [ ] ⇧⌘7 ordered list, ⇧⌘8 bullet list: markers render in the gutter left of the text (numbers `1.` `2.` …, bullets `•` / `◦` / `▪` by nesting, rounded checkboxes for task items), wrapped lines align with the item text, toggle again unwraps. Inserting or removing an item renumbers the items below it immediately.
 - [ ] ⇧⌘. block quote (indented, secondary color); ⇧⌘C code block (monospaced, background).
 - [ ] ⌘K opens the link sheet with Text (prefilled from the selection, editable), URL and Title fields: on selected text it links/replaces that text; with nothing selected the typed text is inserted as the link. An existing link's URL/title are prefilled; clearing the Title removes it on save.
 - [ ] ⇧⌘H inserts a horizontal rule; cursor lands below the rule.
@@ -28,6 +28,7 @@ Run through this before shipping a build. Check items off in order; note anythin
 
 - [ ] Return at the end of a list item creates the next item (marker appears on first keystroke). Return on an empty item exits the list to body.
 - [ ] Return in a task-list item creates a new **unchecked** item.
+- [ ] Clicking a task checkbox toggles it (pointer cursor over the box; done items turn grey); the document becomes dirty, saves as `- [x]` / `- [ ]`, and ⌘Z undoes the toggle. Clicking the item text still just places the caret.
 - [ ] Return at the end of a heading starts body text; Return mid-heading splits it and both halves stay headings.
 - [ ] Return in a block quote continues the quote; Return on an empty quoted line exits to body.
 - [ ] Return in a code block adds a line inside the block; Return on the block's empty last line exits below the block.
@@ -210,3 +211,25 @@ Run through this before shipping a build. Check items off in order; note anythin
 ## Dark mode
 
 - [ ] Toggle appearance (System Settings → Appearance): text, code backgrounds, links, quote tint, table gridlines/header shading and the status bar all remain legible.
+
+## SSH folders
+
+- [ ] File ▸ Connect to SSH Folder… (⌃⌘O) opens a sheet listing the folders of the last location. Double-click enters a folder, the up arrow (⌘↑) leaves it, "Servers" lists `~/.ssh/config` hosts and recents. "Open “name”" opens the highlighted folder, or the one shown when nothing is highlighted.
+- [ ] "Show hidden files" in the sheet and View ▸ Show Hidden Files (⌥⌘.) are the same setting: dotfiles and dotfolders appear in the sheet and in every window's sidebar (local folders too) without reconnecting, and disappear again. `.git` never shows. The choice survives a relaunch.
+- [ ] In the sheet, typing a location and pressing Return goes there without opening it; an unknown host or missing folder shows the error in the list and Open is disabled.
+- [ ] Opening `myserver:~/some/folder` mirrors it: the sidebar header shows `myserver:~/some/folder` with a server icon, "Syncing…" then "Synced <time>", and only Markdown files (no `node_modules`; dotfolders only with Show Hidden Files).
+- [ ] An invalid entry (e.g. `-oFoo:~`) is rejected with a message in the sheet.
+- [ ] Open a file, edit, save (⌘S or autosave): the change is on the server (`ssh host cat …`). Saving while offline shows "waiting to upload"; it uploads on the next sync once back online.
+- [ ] Edit a file on the server: within a minute (or immediately via ↻) the sidebar and the open document update — unless the open document has unsaved edits, which are never overwritten.
+- [ ] Sidebar New File creates it on the server; Rename… renames on the server; "Delete from Server…" asks, then deletes the file permanently (disabled for folders).
+- [ ] Quit and relaunch: the window comes back connected to the same SSH folder and re-syncs.
+- [ ] Every folder on the server shows in the sidebar, even in a huge tree (`myserver:~`). Expanding one shows "Loading…", then its contents (or "No Markdown files").
+- [ ] Pasting an absolute path (`myserver:/home/…`, also after a leading `~`) shows that folder; a path to a `.md` file shows its folder with the file highlighted, and Open opens both.
+
+## HTML in Markdown
+
+- [ ] HTML blocks and paragraphs with inline HTML (`<div align="center">`, `<b>`, `<kbd>`, `<sub>`, `<table>`, `<details>`) render as formatted content shortly after opening, in light and dark mode, without marking the document dirty.
+- [ ] Saving without edits writes the HTML back byte-for-byte.
+- [ ] Double-clicking a rendered block opens its HTML source; Save re-renders it and marks the document dirty, ⌘Z restores the previous HTML, and clearing the source removes the block.
+- [ ] Remote images (`<img src="https://…">`) show their alt text and nothing is fetched; comments and lone closing tags (`</details>`) stay as grey source.
+- [ ] Switching between documents (long → short → long, sidebar and ⌘O) always shows the top of the new text, with no blank gap above it.

@@ -25,7 +25,8 @@ struct MarkdownTextView: NSViewRepresentable {
         // full-width paragraphs, no borders), while NSLayoutManager renders
         // NSTextTable grids with borders, padding and backgrounds.
         let textStorage = NSTextStorage()
-        let layoutManager = NSLayoutManager()
+        // Subclass only adds list-marker drawing (TK1 draws none for textLists).
+        let layoutManager = ListMarkerLayoutManager()
         textStorage.addLayoutManager(layoutManager)
         let textContainer = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         layoutManager.addTextContainer(textContainer)
@@ -76,6 +77,12 @@ struct MarkdownTextView: NSViewRepresentable {
         }
         textView.imageEditHandler = { [weak coordinator = context.coordinator] charIndex in
             coordinator?.presentImageAltEditor(at: charIndex)
+        }
+        textView.htmlEditHandler = { [weak coordinator = context.coordinator] charIndex in
+            coordinator?.presentHTMLEditor(at: charIndex)
+        }
+        textView.checkboxToggleHandler = { [weak coordinator = context.coordinator] location in
+            coordinator?.toggleCheckbox(at: location)
         }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.delegate = context.coordinator
@@ -166,10 +173,23 @@ extension MarkdownTextView {
             clearCodeSpellingMarks()
             scheduleCodeSpellingMarksClear()
             loadImagesFromDisk()
+            loadGeneration += 1
+            scheduleHTMLRender()
             updateImageHeightCap()
             updateCodeSubstitutionToggles()
             updateSelectionState()
             updateStatistics()
+            // The first load happens inside makeNSView (mid SwiftUI view
+            // update): observable writes made there can be dropped (status
+            // bar stuck at "0 words") and the initial layout pass can move
+            // the clip view after our reset. Re-publish once the update is over.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let textView = self.textView else { return }
+                self.updateStatistics()
+                if textView.selectedRange() == NSRange(location: 0, length: 0) {
+                    self.resetScrollToTop()
+                }
+            }
         }
 
         /// A freshly loaded document opens at the very top with the caret at
@@ -668,6 +688,14 @@ extension MarkdownTextView {
 
         // MARK: - Image alt text
 
+        /// A click on a task checkbox: flip it (undoable, marks dirty).
+        func toggleCheckbox(at location: Int) {
+            guard let textView, let textStorage = textView.textStorage else { return }
+            withUndoSnapshot("Toggle Checkbox") { FormatCommands.toggleCheckbox(at: location, storage: textStorage) }
+            document.isDirty = true
+            updateSelectionState()
+        }
+
         /// Double-click / context-menu entry point: shows the alt-text
         /// popover for the image attachment at `charIndex`, anchored to the
         /// image's glyph rect.
@@ -691,6 +719,66 @@ extension MarkdownTextView {
             rect.origin.x += textView.textContainerOrigin.x
             rect.origin.y += textView.textContainerOrigin.y
             // Retained: a popover deallocated at scope end closes instantly.
+            altPopover = popover
+            popover.show(relativeTo: rect, of: textView, preferredEdge: .maxY)
+        }
+
+        // MARK: - HTML blocks
+
+        /// Bumped on every load; a deferred HTML render for an older load
+        /// must not touch the new document.
+        private var loadGeneration = 0
+
+        /// Renders HTML raw blocks after the load finishes. Deferred: the
+        /// HTML importer spins the run loop, which must not happen inside
+        /// a SwiftUI view update.
+        private func scheduleHTMLRender() {
+            let generation = loadGeneration
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.loadGeneration == generation,
+                      let textView = self.textView, let textStorage = textView.textStorage else { return }
+                let selection = textView.selectedRange()
+                self.isLoading = true
+                let rendered = HTMLBlocks.renderAll(in: textStorage, baseURL: self.document.fileURL?.deletingLastPathComponent())
+                if rendered > 0 { StyleEngine.styleAll(textStorage) }
+                self.isLoading = false
+                guard rendered > 0 else { return }
+                // Only reachable if the user typed before the render ran.
+                let location = min(selection.location, textStorage.length)
+                textView.selectedRange = NSRange(location: location, length: 0)
+                self.updateStatistics()
+            }
+        }
+
+        /// Double-click on a rendered HTML block: edit its source.
+        func presentHTMLEditor(at charIndex: Int) {
+            guard let textView, let textStorage = textView.textStorage, let container = textView.textContainer,
+                  let found = HTMLBlocks.block(at: charIndex, in: textStorage) else { return }
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.contentViewController = NSHostingController(rootView: HTMLSourceEditorView(
+                source: found.attachment.source,
+                onApply: { [weak self] source in
+                    popover.close()
+                    guard let self, let textStorage = self.textView?.textStorage,
+                          let current = HTMLBlocks.block(at: found.range.location, in: textStorage),
+                          current.attachment === found.attachment, source != found.attachment.source else { return }
+                    self.withUndoSnapshot("Edit HTML") {
+                        HTMLBlocks.replaceSource(
+                            source, of: current.range, in: textStorage,
+                            baseURL: self.document.fileURL?.deletingLastPathComponent()
+                        )
+                        StyleEngine.style(textStorage, range: NSRange(location: min(current.range.location, textStorage.length), length: 0))
+                    }
+                    self.document.isDirty = true
+                    self.updateSelectionState()
+                    self.updateStatistics()
+                },
+                onCancel: { popover.close() }
+            ))
+            var rect = textView.layoutManager?.boundingRect(forGlyphRange: found.range, in: container) ?? .zero
+            rect.origin.x += textView.textContainerOrigin.x
+            rect.origin.y += textView.textContainerOrigin.y
             altPopover = popover
             popover.show(relativeTo: rect, of: textView, preferredEdge: .maxY)
         }
@@ -1008,6 +1096,15 @@ final class MDTextView: NSTextView {
         applyColumnLayout()
     }
 
+    /// The document view always sits at the top of the clip view. The
+    /// scroll view is born with a zero frame, and growing it through the
+    /// autoresizing math pushed the text view's origin down (≈400 pt);
+    /// every scroll-to-top then showed that much blank space above the
+    /// text until a manual scroll clamped the clip view back.
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(enclosingScrollView == nil ? newOrigin : .zero)
+    }
+
     /// Eager first application: the initial layout may never change the
     /// frame (the view can be born at the clip width) and the clip view
     /// posts no bounds notification for it, so `setFrameSize` alone could
@@ -1063,8 +1160,53 @@ final class MDTextView: NSTextView {
         return super.performDragOperation(sender)
     }
 
-    /// Double-click on an image opens its alt-text editor.
+    /// Opens the source editor for the rendered HTML block at an index.
+    var htmlEditHandler: ((Int) -> Void)?
+
+    /// Flips the task checkbox at a paragraph location.
+    var checkboxToggleHandler: ((Int) -> Void)?
+
+    /// Paragraph location of the task checkbox under `point` (view
+    /// coordinates), with a little slop around the box.
+    func checkboxHit(at point: NSPoint) -> Int? {
+        guard let layoutManager = layoutManager as? ListMarkerLayoutManager,
+              let textContainer, let textStorage, textStorage.length > 0 else { return nil }
+        let origin = textContainerOrigin
+        let local = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        let glyph = layoutManager.glyphIndex(for: local, in: textContainer)
+        guard glyph < layoutManager.numberOfGlyphs else { return nil }
+        let character = layoutManager.characterIndexForGlyph(at: glyph)
+        let paragraph = textStorage.mdParagraphRange(for: NSRange(location: character, length: 0)).location
+        guard let box = layoutManager.checkboxRect(forParagraphAt: paragraph),
+              box.insetBy(dx: -5, dy: -4).contains(local) else { return nil }
+        return paragraph
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if checkboxHit(at: convert(event.locationInWindow, from: nil)) != nil {
+            NSCursor.pointingHand.set()
+            return
+        }
+        super.mouseMoved(with: event)
+    }
+
+    /// A click on a task checkbox toggles it; double-click on an image
+    /// opens its alt-text editor.
     override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 1, event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty,
+           let checkboxToggleHandler,
+           let paragraph = checkboxHit(at: convert(event.locationInWindow, from: nil)) {
+            checkboxToggleHandler(paragraph)
+            return
+        }
+        if event.clickCount == 2, let htmlEditHandler, let textStorage {
+            let point = convert(event.locationInWindow, from: nil)
+            let charIndex = characterIndexForInsertion(at: point)
+            for candidate in [charIndex, charIndex - 1] where HTMLBlocks.block(at: candidate, in: textStorage) != nil {
+                htmlEditHandler(candidate)
+                return
+            }
+        }
         if event.clickCount == 2, let imageEditHandler {
             let point = convert(event.locationInWindow, from: nil)
             let charIndex = characterIndexForInsertion(at: point)

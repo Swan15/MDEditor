@@ -125,6 +125,7 @@ extension AppState {
         do {
             try markdown.write(to: url, atomically: true, encoding: .utf8)
             document.isDirty = false
+            remoteSync?.didWriteLocally(url)
         } catch {
             // Autosave must never interrupt the user.
         }
@@ -138,6 +139,7 @@ extension AppState {
             try markdown.write(to: url, atomically: true, encoding: .utf8)
             document.fileURL = url
             document.isDirty = false
+            remoteSync?.didWriteLocally(url)
             // Saving an untitled document to a real file retires its backup.
             discardUntitledBackup()
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
@@ -227,11 +229,7 @@ extension AppState {
     /// File → Open Folder…: pick a workspace root (dirty handling first;
     /// the current document stays open).
     @MainActor func requestOpenFolder() {
-        guard prepareToSwitchDocument(DocumentSwitchPolicy.openDocumentAction(
-            state: documentState,
-            isDirty: isDirtyForPolicy,
-            autosaveEnabled: settings.autosaveEnabled
-        )) else { return }
+        guard prepareForWorkspaceSwitch() else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -242,10 +240,24 @@ extension AppState {
         openWorkspace(at: url)
     }
 
+    /// Dirty-document handling before the workspace changes (same rules as
+    /// opening a document). False when the user cancelled.
+    @MainActor func prepareForWorkspaceSwitch() -> Bool {
+        prepareToSwitchDocument(DocumentSwitchPolicy.openDocumentAction(
+            state: documentState,
+            isDirty: isDirtyForPolicy,
+            autosaveEnabled: settings.autosaveEnabled
+        ))
+    }
+
     /// Sets the workspace root and starts watching it. Access is held for
     /// the session (required for bookmark-restored roots).
     @MainActor func openWorkspace(at url: URL) {
         let root = url.standardizedFileURL
+        if let remoteSync, remoteSync.mirrorRoot != root {
+            remoteSync.stop()
+            self.remoteSync = nil
+        }
         securityScope.ensureAccess(to: root)
         workspaceRoot = root
         workspace.openWorkspace(at: root)
@@ -254,6 +266,8 @@ extension AppState {
 
     /// Closes the workspace, back to single-file mode.
     @MainActor func closeWorkspace() {
+        remoteSync?.stop()
+        remoteSync = nil
         workspaceRoot = nil
         workspace.closeWorkspace()
         persistSession()
@@ -331,6 +345,7 @@ extension AppState {
     @MainActor func sidebarNewFile(in folderURL: URL) {
         do {
             let url = try FileTreeOperations.createMarkdownFile(in: folderURL)
+            remoteSync?.didWriteLocally(url)
             workspace.rescan(directory: folderURL)
             workspace.reveal(url)
             requestOpenDocument(at: url)
@@ -364,6 +379,9 @@ extension AppState {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let newName = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !newName.isEmpty, newName != node.name, !newName.contains("/") else { return }
+        if let remoteSync, remoteSync.contains(node.url) {
+            return remoteRename(node, to: newName, sync: remoteSync)
+        }
         do {
             let newURL = try FileTreeOperations.rename(at: node.url, to: newName)
             remapOpenDocument(from: node.url, to: newURL)
@@ -377,6 +395,9 @@ extension AppState {
 
     /// Context-menu Move to Trash: confirms first, always trashes (never unlinks).
     @MainActor func sidebarDelete(_ node: FileTreeNode) {
+        if let remoteSync, remoteSync.contains(node.url) {
+            return remoteDelete(node, sync: remoteSync)
+        }
         let alert = NSAlert()
         alert.messageText = "Move “\(node.name)” to the Trash?"
         alert.informativeText = node.isFolder
@@ -455,7 +476,9 @@ extension AppState {
         didRestoreSession = true
         guard let entry = pendingRestore else { return }
         pendingRestore = nil
-        if let root = entry.workspaceRoot {
+        if let remote = entry.remote {
+            openRemoteWorkspace(remote)
+        } else if let root = entry.workspaceRoot {
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue {
                 openWorkspace(at: root)
@@ -484,8 +507,9 @@ extension AppState {
     var windowSession: WindowSession {
         WindowSession(
             fileURL: hasDocument ? document.fileURL : nil,
-            workspaceRoot: workspaceRoot,
-            untitledBackupID: hasDocument ? untitledBackupID : nil
+            workspaceRoot: remoteSync == nil ? workspaceRoot : nil,
+            untitledBackupID: hasDocument ? untitledBackupID : nil,
+            remote: remoteSync?.location
         )
     }
 
@@ -507,7 +531,7 @@ extension AppState {
     // MARK: - Helpers
 
     /// Points the open document at a renamed location (itself or an ancestor).
-    private func remapOpenDocument(from oldURL: URL, to newURL: URL) {
+    func remapOpenDocument(from oldURL: URL, to newURL: URL) {
         guard let fileURL = document.fileURL else { return }
         if fileURL == oldURL {
             document.fileURL = newURL
@@ -517,13 +541,13 @@ extension AppState {
         }
     }
 
-    private func isDescendant(_ url: URL, of ancestor: URL) -> Bool {
+    func isDescendant(_ url: URL, of ancestor: URL) -> Bool {
         let ancestorPath = ancestor.path.hasSuffix("/") ? ancestor.path : ancestor.path + "/"
         return url.path.hasPrefix(ancestorPath)
     }
 
     @MainActor
-    private func presentError(_ error: Error, message: String) {
+    func presentError(_ error: Error, message: String) {
         let alert = NSAlert(error: error)
         alert.messageText = message
         alert.runModal()

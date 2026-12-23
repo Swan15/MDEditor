@@ -31,7 +31,7 @@ final class FileTreeNode: Identifiable {
 }
 
 /// Builds the workspace tree one directory level at a time: folders and
-/// Markdown files only, dotfiles hidden, sorted VSCode-style (folders
+/// Markdown files only, dotfiles hidden unless asked for, sorted VSCode-style (folders
 /// first, then files, localized case-insensitive).
 enum FileTreeModel {
     /// File extensions shown in the tree (lowercase).
@@ -42,20 +42,23 @@ enum FileTreeModel {
         markdownExtensions.contains(url.pathExtension.lowercased())
     }
 
+    /// Never shown, even with hidden files on (VSCode does the same).
+    static let alwaysHidden: Set<String> = [".git"]
+
     /// Scans a single directory level (never recurses). Returns folders and
-    /// Markdown files, folders first; everything else and dotfiles are hidden.
+    /// Markdown files, folders first; dotfiles only with `includeHidden`.
     /// A missing/unreadable directory scans as empty.
-    static func scanChildren(of directory: URL, fileManager: FileManager = .default) -> [FileTreeNode] {
+    static func scanChildren(of directory: URL, includeHidden: Bool = false, fileManager: FileManager = .default) -> [FileTreeNode] {
         guard let urls = try? fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
+            options: includeHidden ? [] : [.skipsHiddenFiles]
         ) else { return [] }
         var folders: [FileTreeNode] = []
         var files: [FileTreeNode] = []
         for url in urls {
             let name = url.lastPathComponent
-            guard !name.hasPrefix(".") else { continue }
+            guard includeHidden || !name.hasPrefix("."), !alwaysHidden.contains(name) else { continue }
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             let node = FileTreeNode(url: url.standardizedFileURL, name: name, isFolder: isDirectory)
             if isDirectory {

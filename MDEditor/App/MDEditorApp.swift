@@ -37,6 +37,7 @@ struct MDEditorApp: App {
             appCommands
             fileCommands
             pasteCommands
+            viewCommands
             insertCommands
             formatCommands
         }
@@ -75,6 +76,9 @@ struct MDEditorApp: App {
                     .disabled(registry.mainAppState == nil)
                 openRecentMenu
                 Button("Open Folder…") { registry.mainAppState?.requestOpenFolder() }
+                    .disabled(registry.mainAppState == nil)
+                Button("Connect to SSH Folder…") { registry.mainAppState?.requestConnectToRemoteFolder() }
+                    .keyboardShortcut("o", modifiers: [.command, .control])
                     .disabled(registry.mainAppState == nil)
                 Divider()
                 Button("Close Document") { registry.mainAppState?.closeDocument() }
@@ -123,6 +127,17 @@ struct MDEditorApp: App {
                 NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
             }
             .keyboardShortcut("v", modifiers: [.command, .option, .shift])
+        }
+    }
+
+    /// View ▸ Show Hidden Files. Finder's ⇧⌘. is Block Quote here, hence ⌥⌘.
+    private var viewCommands: some Commands {
+        CommandGroup(after: .sidebar) {
+            Toggle("Show Hidden Files", isOn: Binding(
+                get: { settings.showHiddenFiles },
+                set: { settings.showHiddenFiles = $0 }
+            ))
+            .keyboardShortcut(".", modifiers: [.command, .option])
         }
     }
 
